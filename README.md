@@ -22,22 +22,29 @@ WorkBuddy 签到与成长任务自动化管理服务，整合：
 
 ## Docker 部署指南
 
-### 方式一：Docker Compose 一键部署（推荐）
+镜像已自动构建并发布至 Docker Hub：**`yifunxxx/wb-check-in:latest`**（支持 `linux/amd64` 和 `linux/arm64` 双架构，随上游脚本自动同步更新）。
 
-#### 1. 拉取代码到服务器
+### 方式一：直接拉取 Docker Hub 镜像运行（推荐，无需拉代码）
+
+#### 1. 单条命令启动
 ```bash
-git clone https://github.com/yifunxxx/WB-Check-in.git
-cd WB-Check-in
+docker run -d \
+  --name wb-check-in \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e TZ=Asia/Shanghai \
+  -e PANEL_PASSWORD=your_strong_password \
+  -v $(pwd)/data:/data \
+  yifunxxx/wb-check-in:latest
 ```
 
-#### 2. （可选）修改配置
-打开 `docker-compose.yml`，按需修改端口和面板访问密码（公网部署强烈建议设置 `PANEL_PASSWORD`）：
+#### 2. 或使用精简 `docker-compose.yml`
+在服务器新建目录并创建 `docker-compose.yml`：
 
 ```yaml
 services:
   wb-check-in:
-    build: .
-    image: wb-check-in:latest
+    image: yifunxxx/wb-check-in:latest
     container_name: wb-check-in
     restart: unless-stopped
     ports:
@@ -50,14 +57,30 @@ services:
       - ./data:/data            # 持久化账号、配置、Token 状态和日志
 ```
 
-#### 3. 构建并后台启动
+启动与更新：
 ```bash
-docker compose up -d --build
+# 启动服务
+docker compose up -d
+
+# 后续拉取最新镜像并平滑升级（./data 数据完全保留）
+docker compose pull && docker compose up -d
 ```
 
 启动后访问：`http://服务器IP:8080`（健康检查接口：`http://服务器IP:8080/healthz`）。
 
-#### 4. 常用运维命令
+---
+
+### 方式二：从源码本地构建部署
+
+如果你希望自行修改源码或离线构建镜像：
+
+```bash
+git clone https://github.com/yifunxxx/WB-Check-in.git
+cd WB-Check-in
+docker compose up -d --build
+```
+
+#### 常用运维命令
 ```bash
 # 查看运行日志
 docker compose logs -f
@@ -68,29 +91,8 @@ docker compose restart
 # 停止并移除容器（./data 中的数据会保留）
 docker compose down
 
-# 拉取最新代码并重新构建更新
+# 源码方式更新
 git pull && docker compose up -d --build
-```
-
----
-
-### 方式二：纯 Docker 命令部署
-
-如果不使用 `docker compose`，可以直接构建镜像并运行：
-
-```bash
-# 1. 构建镜像
-docker build -t wb-check-in:latest .
-
-# 2. 启动容器
-docker run -d \
-  --name wb-check-in \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e TZ=Asia/Shanghai \
-  -e PANEL_PASSWORD=your_strong_password \
-  -v $(pwd)/data:/data \
-  wb-check-in:latest
 ```
 
 ---
@@ -152,4 +154,5 @@ python -m pytest tests/ -v
 
 ## 升级上游脚本
 
-本项目对 `L0NE-6/WorkBuddy-Daily` 采用低侵入式封装。上游发布新版本后，将新版 `workbuddy_daily.py`、`workbuddy_intl_daily.py`、`workbuddy_login.py`、`workbuddy_intl_login.py`、`credits_report.py` 覆盖至 `scripts/` 目录，执行 `docker compose up -d --build` 即可完成升级。
+- **自动同步（已内置）**：仓库配置了 [`.github/workflows/sync-upstream.yml`](.github/workflows/sync-upstream.yml)，每天北京时间 `02:30` 自动检测 `L0NE-6/WorkBuddy-Daily` 更新，测试通过后自动提交到 `master`、打版本标签并触发构建推送最新 Docker Hub 镜像；服务器端只需 `docker compose pull && docker compose up -d` 即可完成升级。
+- **手动覆盖**：也可以直接将新版 `workbuddy_daily.py`、`workbuddy_intl_daily.py`、`workbuddy_login.py`、`workbuddy_intl_login.py`、`credits_report.py` 覆盖至 `scripts/` 目录后重新构建镜像。
