@@ -1,7 +1,7 @@
 services:
   wb-check-in:
     build: .
-    image: wb-check-in:latest
+    image: yifunxxx/wb-check-in:latest
     container_name: wb-check-in
     restart: unless-stopped
     ports:
