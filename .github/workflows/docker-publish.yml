@@ -7,7 +7,20 @@ on:
       - main
     tags:
       - "v*"
+      - "upstream-*"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to checkout (defaults to current ref)"
+        required: false
+        type: string
+        default: ""
+      extra_tag:
+        description: "Extra Docker image tag to publish (e.g. upstream-v60)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   docker:
@@ -15,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -35,8 +50,10 @@ jobs:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/wb-check-in
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ inputs.extra_tag }},enable=${{ inputs.extra_tag != '' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=tag
             type=sha,prefix=sha-
 
       - name: Build and push Docker image

@@ -1,0 +1,90 @@
+name: Sync Upstream WorkBuddy-Daily
+
+on:
+  schedule:
+    # 每天北京时间 02:30 自动检查上游更新（UTC 18:30）
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      version_tag: ${{ steps.commit.outputs.version_tag }}
+    steps:
+      - name: Checkout WB-Check-in
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Fetch upstream WorkBuddy-Daily scripts
+        id: fetch
+        run: |
+          git clone --depth 1 https://github.com/L0NE-6/WorkBuddy-Daily.git /tmp/upstream
+          UP_SHA=$(git -C /tmp/upstream rev-parse --short HEAD)
+          UP_VER=$(grep -oE '当前版本：\*\*v[0-9.]+\*\*' /tmp/upstream/README.md | grep -oE 'v[0-9.]+' | head -n 1 || true)
+          if [ -z "$UP_VER" ]; then
+            UP_VER=$(date -u +%Y%m%d)
+          fi
+          echo "up_sha=$UP_SHA" >> "$GITHUB_OUTPUT"
+          echo "up_ver=$UP_VER" >> "$GITHUB_OUTPUT"
+
+          for f in workbuddy_daily.py workbuddy_intl_daily.py workbuddy_login.py workbuddy_intl_login.py credits_report.py NOTICE.md LICENSE; do
+            if [ -f "/tmp/upstream/$f" ]; then
+              cp "/tmp/upstream/$f" "scripts/$f"
+            fi
+          done
+
+      - name: Check changes and run tests
+        id: diff
+        run: |
+          if [ -z "$(git status --porcelain scripts/)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No upstream script changes detected."
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pytest tests/ -v
+
+      - name: Commit, tag, and push to master
+        id: commit
+        run: |
+          if [ "${{ steps.diff.outputs.changed }}" != "true" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "version_tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          UP_VER="${{ steps.fetch.outputs.up_ver }}"
+          UP_SHA="${{ steps.fetch.outputs.up_sha }}"
+          TAG="upstream-${UP_VER}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            TAG="upstream-${UP_VER}-${UP_SHA}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/
+          git commit -m "chore: sync upstream WorkBuddy-Daily ${UP_VER} (${UP_SHA})"
+          git tag -a "$TAG" -m "Sync upstream WorkBuddy-Daily ${UP_VER} (${UP_SHA})"
+          git push origin master
+          git push origin "$TAG"
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      ref: master
+      extra_tag: ${{ needs.sync.outputs.version_tag }}
+    secrets: inherit
