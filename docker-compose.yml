@@ -1,0 +1,15 @@
+services:
+  wb-check-in:
+    build: .
+    image: wb-check-in:latest
+    container_name: wb-check-in
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=Asia/Shanghai
+      - DATA_DIR=/data
+      # 可选：首次启动默认面板访问密码（留空则匿名访问，建议公网部署时设置）
+      - PANEL_PASSWORD=
+    volumes:
+      - ./data:/data
