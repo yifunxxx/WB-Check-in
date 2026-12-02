@@ -56,6 +56,7 @@ class AccountPublic(BaseModel):
     name: str
     remark: str
     phone: str
+    phone_raw: str = ""
     uid: str
     has_access_token: bool
     has_refresh_token: bool

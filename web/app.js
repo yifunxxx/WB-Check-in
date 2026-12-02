@@ -10,6 +10,7 @@
     logPaused: false,
     intlPollTimer: null,
     pollTimer: null,
+    accountsById: {},
     usageHints: new Set([
       "chat_5", "desktop", "model_chat_glm5.2", "richmeow_chat", "expert_5",
       "expert_team_use_3", "skill_1", "create_canvas", "template_5", "library_read"
@@ -143,6 +144,8 @@
       }
 
       // Accounts table
+      state.accountsById = {};
+      d.accounts.forEach((a) => { state.accountsById[a.id] = a; });
       $("accNote").textContent = `共 ${d.accounts.length} 个账号`;
       if (!d.accounts.length) {
         $("accBody").innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">暂无账号，请点击右上角「添加账号」</td></tr>`;
@@ -154,6 +157,10 @@
         const subCr = (a.monthly_remain != null || a.gift_remain != null)
           ? `<div class="muted mono">月 ${a.monthly_remain ?? 0} / 赠 ${a.gift_remain ?? 0}</div>` : "";
         const errTip = a.last_error ? `<div class="muted" style="color:var(--bad);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(a.last_error)}">${esc(a.last_error)}</div>` : "";
+        const needRelogin = a.status === "error" || /401|过期|token|失效|登录/i.test(a.last_error || "");
+        const reloginBtn = needRelogin
+          ? `<button class="xs warn-btn" data-act="relogin" data-id="${a.id}" title="凭证已过期或异常，点击重新登录更新 Token">重新登录</button>`
+          : "";
         return `<tr>
           <td>
             <div class="inline" style="gap:6px">
@@ -169,6 +176,7 @@
           <td><input type="checkbox" ${a.enabled ? "checked" : ""} data-toggle="${a.id}"></td>
           <td class="c-acts">
             <div class="acts">
+              ${reloginBtn}
               <button class="xs primary" data-act="checkin" data-id="${a.id}" ${a.running ? "disabled" : ""}>签到</button>
               <button class="xs" data-act="credits" data-id="${a.id}">积分</button>
               <button class="xs" data-act="refresh" data-id="${a.id}" ${a.has_refresh_token ? "" : "disabled"}>续期</button>
@@ -196,6 +204,11 @@
     const act = e.target.dataset.act;
     const id = e.target.dataset.id;
     if (!act || !id) return;
+    if (act === "relogin") {
+      const a = state.accountsById[id];
+      if (a) openReloginModal(a);
+      return;
+    }
     try {
       if (act === "checkin") {
         const r = await api(`/api/accounts/${id}/checkin`, { method: "POST" });
@@ -557,7 +570,35 @@
     $("btnSubmitAdd").hidden = (tab === "intl" || tab === "cn_oauth");
     $("btnSubmitAdd").textContent = tab === "sms" ? "确认登录" : "批量导入";
   }
-  $("btnAdd").onclick = () => { $("addModal").hidden = false; setAddTab("cn_oauth"); };
+  function openReloginModal(a) {
+    $("addModal").hidden = false;
+    $("smsPhone").value = a.phone_raw || "";
+    $("smsCode").value = "";
+    $("smsRemark").value = a.remark || "";
+    $("cnOauthRemark").value = a.remark || "";
+    $("intlRemark").value = a.remark || "";
+    $("cnOauthUrlBox").hidden = true;
+    $("intlUrlBox").hidden = true;
+    if (a.region === "intl") {
+      setAddTab("intl");
+    } else if (a.phone_raw) {
+      setAddTab("sms");
+      setTimeout(() => $("btnSendSms").focus(), 50);
+    } else {
+      setAddTab("cn_oauth");
+    }
+  }
+  $("btnAdd").onclick = () => {
+    $("smsPhone").value = "";
+    $("smsCode").value = "";
+    $("smsRemark").value = "";
+    $("cnOauthRemark").value = "";
+    $("intlRemark").value = "";
+    $("cnOauthUrlBox").hidden = true;
+    $("intlUrlBox").hidden = true;
+    $("addModal").hidden = false;
+    setAddTab("cn_oauth");
+  };
   $("btnCloseAdd").onclick = closeAddModal;
   $("btnCancelAdd").onclick = closeAddModal;
   $("addTabs").onclick = (e) => { if (e.target.dataset.tab) setAddTab(e.target.dataset.tab); };

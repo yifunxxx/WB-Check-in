@@ -171,6 +171,7 @@ class Storage:
             name=acc.name or acc.remark or mask_phone(acc.phone) or acc.uid[:10] or acc.id,
             remark=acc.remark,
             phone=mask_phone(acc.phone) if acc.phone else "",
+            phone_raw=acc.phone or "",
             uid=acc.uid,
             has_access_token=bool(acc.access_token),
             has_refresh_token=bool(acc.refresh_token),

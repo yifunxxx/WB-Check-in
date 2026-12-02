@@ -40,6 +40,11 @@ jobs:
             fi
           done
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Check changes and run tests
         id: diff
         run: |
@@ -49,9 +54,9 @@ jobs:
             exit 0
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
-          python3 -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pytest tests/ -v
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          PYTHONPATH=. python -m pytest tests/ -v
 
       - name: Commit, tag, and push to master
         id: commit
