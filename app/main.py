@@ -67,6 +67,13 @@ def create_app(data_dir: Optional[str] = None, start_scheduler: bool = True) -> 
     app = FastAPI(title="WB-Check-in", version=APP_VERSION, lifespan=lifespan)
     app.state.ctx = ctx
 
+    @app.middleware("http")
+    async def no_cache_frontend(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        if request.url.path in ("/", "/panel", "/panel/") or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     async def auth_dep(request: Request) -> None:
         verify_panel_auth(request, ctx.storage)
 
